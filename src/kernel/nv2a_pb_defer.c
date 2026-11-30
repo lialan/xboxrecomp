@@ -572,7 +572,8 @@ static DrawRec *record_draw(const Nv2aSurface *s, const Nv2aBatch *b, int raw)
                 const char *e = getenv("NV2A_EXTENT_MAX_INDICES");
                 max_indices = e ? atol(e) : 96;
             }
-            if (g->kind == NV2A_RAW_PROGRAM && !(g->w0 > 0.0f && g->w0 != 1.0f)
+            if (g->kind == NV2A_RAW_PROGRAM
+                && (!(g->w0 > 0.0f && g->w0 != 1.0f) || g->w0 <= s_real->raw_extent_flat_w)
                 && (max_indices == 0 || g->index_count <= (uint32_t)max_indices))
                 d->ext_ok = g->extent(g, &d->ext);
             d->g.extent = defer_extent;
@@ -738,5 +739,6 @@ const Nv2aBackend *nv2a_defer_wrap(const Nv2aBackend *real)
     s_proxy.draw_raw = real->draw_raw ? p_draw_raw : NULL;
     s_proxy.flush = real->flush ? p_flush : NULL;
     s_proxy.raw_no_extent = real->raw_no_extent;
+    s_proxy.raw_extent_flat_w = real->raw_extent_flat_w;
     return &s_proxy;
 }

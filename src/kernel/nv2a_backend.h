@@ -279,6 +279,11 @@ typedef struct {
      * queue may omit the CPU vertex-program walk used to snapshot it.
      * Zero preserves legacy metadata for routing/diagnostic backends. */
     int raw_no_extent;
+    /* Optional: program batches with 0 < first w <= this are the title's 2D
+     * (pre-transformed at a w other than 1, as HOTD3's HUD and letterbox
+     * bars): the deferred queue snapshots their extent too, as it does for
+     * w 1. Zero: only w 1 (and w <= 0). */
+    float raw_extent_flat_w;
 } Nv2aBackend;
 
 /* Register (or, with NULL, remove) the back end. Call before the title starts
