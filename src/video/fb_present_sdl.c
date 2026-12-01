@@ -47,7 +47,7 @@
  * Knobs: RECOMP_PRESENT_VSYNC=0 presents without waiting for the display;
  * RECOMP_WINDOW_SCALE=<n> sizes the window (default 2).
  */
-#if !defined(_WIN32)
+#if !defined(_WIN32) || defined(XBOXRECOMP_SDL_HOST)
 
 #include <SDL.h>
 #include <pthread.h>
@@ -56,7 +56,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
 #include <sys/resource.h>
+#endif
 #include <time.h>
 
 #include "video_player.h"
@@ -387,15 +389,19 @@ static int start_guest(void)
 {
     pthread_attr_t attr;
     pthread_t th;
+#if !defined(_WIN32)
     struct rlimit rl;
+#endif
     size_t stack = 64u << 20;
     int rc;
 
     /* At least the main thread's stack (8 MB by default), and generously
      * more: lifted code recurses on the native stack. */
+#if !defined(_WIN32)     /* Windows: the main thread has 2 MB; 64 MB it is */
     if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY
             && rl.rlim_cur > stack)
         stack = (size_t)rl.rlim_cur;
+#endif
 
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, stack);
@@ -478,6 +484,10 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         SDL_QuitSubSystem(FBWIN_SDL_SUBSYSTEMS);
         return guest_main();
     }
+    /* Fullscreen: borderless at the desktop's size (no mode change).
+     * RECOMP_FULLSCREEN=1 starts so; F11 or Alt+Enter toggles. */
+    if (env_on("RECOMP_FULLSCREEN"))
+        SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
     SDL_RenderSetLogicalSize(ren, (int)FB_W, (int)FB_H);
     log_w = FB_W;
     log_h = FB_H;
@@ -541,6 +551,14 @@ int xbox_HostWindowMain(int (*guest_main)(void))
                 xbox_InputSdlEvent(&ev);
                 if (ev.type == SDL_QUIT)
                     quit = 1;
+                else if (ev.type == SDL_KEYDOWN && !ev.key.repeat
+                         && (ev.key.keysym.sym == SDLK_F11
+                             || (ev.key.keysym.sym == SDLK_RETURN
+                                 && (ev.key.keysym.mod & KMOD_ALT)))) {
+                    int full = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN;
+                    SDL_SetWindowFullscreen(win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                    dirty = 1;
+                }
                 else if (ev.type == s_guest_done_event)
                     guest_done = 1;
                 else if (ev.type == s_frame_event)

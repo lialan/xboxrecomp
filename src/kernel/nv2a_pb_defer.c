@@ -720,11 +720,20 @@ const Nv2aBackend *nv2a_defer_wrap(const Nv2aBackend *real)
         InitializeCriticalSection(&s_mu);
         InitializeConditionVariable(&s_work_cv);
         InitializeConditionVariable(&s_done_cv);
-        CloseHandle(CreateThread(NULL, 0, submit_thread, NULL, 0, NULL));
+        /* 16 MB of stack, as the renderer's pipeline compilers: a pipeline
+         * built here runs the driver's shader compiler on this thread, and
+         * MoltenVK's SPIRV-Cross recursion overflowed the 512 KB default
+         * on HOTD3's fixed-function vertex shader. */
+        CloseHandle(CreateThread(NULL, 16u << 20, submit_thread, NULL,
+                                 STACK_SIZE_PARAM_IS_A_RESERVATION, NULL));
 #else
         {
             pthread_t th;
-            pthread_create(&th, NULL, submit_thread, NULL);
+            pthread_attr_t attr;
+            pthread_attr_init(&attr);
+            pthread_attr_setstacksize(&attr, 16u << 20);
+            pthread_create(&th, &attr, submit_thread, NULL);
+            pthread_attr_destroy(&attr);
             pthread_detach(th);
         }
 #endif

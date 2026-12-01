@@ -23,6 +23,10 @@ if(WIN32)
     # MSVC keeps the plain name. tests/input_xinput_imports checks the result.
     target_link_libraries(xbox_input PUBLIC platform
         $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>)
+    if(XBOXRECOMP_SDL_HOST)
+        target_sources(xbox_input PRIVATE keyboard_sdl.c)
+        target_link_libraries(xbox_input PUBLIC SDL2::SDL2)
+    endif()
 else()
     find_package(SDL2 REQUIRED)
     # The SDL window's key and focus events into that table.

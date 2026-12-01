@@ -16,6 +16,7 @@
 
 #define _GNU_SOURCE   /* FNM_CASEFOLD */
 #include "kernel.h"
+#include "platform/memory_observer.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -371,6 +372,10 @@ NTSTATUS __stdcall xbox_NtReadFile(
         return STATUS_INVALID_PARAMETER;
 
     overwrite_settle(FileHandle);
+    /* ReadFile writes the buffer from the kernel: a write-protected page of
+     * it fails the call (ERROR_NOACCESS) instead of faulting, so a write
+     * tracker opens it first (memory_observer.h). */
+    const W32MemoryObserver *observer = w32_memory_write_begin(Buffer, Length);
     if (ByteOffset && ByteOffset->QuadPart >= 0) {
         memset(&ov, 0, sizeof(ov));
         ov.Offset = ByteOffset->LowPart;
@@ -378,6 +383,11 @@ NTSTATUS __stdcall xbox_NtReadFile(
         result = ReadFile(FileHandle, Buffer, Length, &bytes_read, &ov);
     } else {
         result = ReadFile(FileHandle, Buffer, Length, &bytes_read, NULL);
+    }
+    {
+        DWORD saved = GetLastError();
+        w32_memory_write_end(observer, Buffer, Length);
+        SetLastError(saved);
     }
 
     if (result || GetLastError() == ERROR_HANDLE_EOF) {

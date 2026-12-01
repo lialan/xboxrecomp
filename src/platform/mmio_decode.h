@@ -149,6 +149,70 @@ static inline uint64_t mmio_imm(const uint8_t *p, int size, int *len)
                                       | ((uint32_t)p[3] << 24));
 }
 
+/* XMM register n of a thread context (Xmm0..Xmm15 are contiguous M128A). */
+static inline M128A *mmio_ctx_xmm(PCONTEXT c, int n)
+{
+    return &c->Xmm0 + n;
+}
+
+/* SSE moves between an XMM register and the register file -- what a C
+ * compiler emits for a 4/8/16-byte copy into or out of device memory once it
+ * vectorises (GCC on x86-64 stores a 32-bit APU register with `movd [m], xmm`).
+ * 16-byte forms are two 8-byte accesses, low half first. A load from memory
+ * zeroes the register above the loaded size (MOVSS/MOVSD included). op
+ * points at the 0F byte. */
+static inline int mmio_emulate_sse(PCONTEXT ctx, uint32_t off, void *dev,
+                                   mmio_read_fn rd, mmio_write_fn wr,
+                                   const uint8_t *op, int prefix, int has66,
+                                   int hasF2, int hasF3, int rex_w, int rex_r,
+                                   int rex_b)
+{
+    int mlen = mmio_modrm_len(op + 2, rex_b);
+    int reg  = ((op[2] >> 3) & 7) | (rex_r ? 8 : 0);
+    M128A *x = mmio_ctx_xmm(ctx, reg);
+    int size, write;
+
+    switch (op[1]) {
+    case 0x6E:                                   /* 66 0F 6E MOVD/MOVQ x, m  */
+        if (!has66) return 0;
+        size = rex_w ? 8 : 4; write = 0; break;
+    case 0x7E:
+        if (has66)      { size = rex_w ? 8 : 4; write = 1; } /* MOVD/Q m, x */
+        else if (hasF3) { size = 8; write = 0; }             /* MOVQ x, m   */
+        else return 0;
+        break;
+    case 0xD6:                                   /* 66 0F D6 MOVQ m, x       */
+        if (!has66) return 0;
+        size = 8; write = 1; break;
+    case 0x10: case 0x11:                        /* MOVUPS/MOVUPD/MOVSS/MOVSD */
+        size = hasF3 ? 4 : (hasF2 ? 8 : 16); write = op[1] == 0x11; break;
+    case 0x28: case 0x29:                        /* MOVAPS/MOVAPD            */
+        if (hasF2 || hasF3) return 0;
+        size = 16; write = op[1] == 0x29; break;
+    case 0x6F: case 0x7F:                        /* MOVDQA/MOVDQU            */
+        if (!has66 && !hasF3) return 0;
+        size = 16; write = op[1] == 0x7F; break;
+    default:
+        return 0;
+    }
+    if (write) {
+        if (size == 16) {
+            wr(dev, off, x->Low, 8);
+            wr(dev, off + 8, (uint64_t)x->High, 8);
+        } else {
+            wr(dev, off, x->Low & mmio_size_mask(size), size);
+        }
+    } else if (size == 16) {
+        x->Low  = rd(dev, off, 8);
+        x->High = (LONGLONG)rd(dev, off + 8, 8);
+    } else {
+        x->Low  = rd(dev, off, size) & mmio_size_mask(size);
+        x->High = 0;
+    }
+    ctx->Rip += prefix + 2 + mlen;
+    return 1;
+}
+
 /* 1 if the instruction at ctx->Rip was serviced and Rip advanced past it.
  *
  * Covered: MOV both ways (88/89 8A/8B C6/C7), MOVZX (0F B6/B7), the
@@ -163,7 +227,7 @@ static inline int mmio_emulate(PCONTEXT ctx, uint32_t off, void *dev,
                                mmio_read_fn rd, mmio_write_fn wr)
 {
     const uint8_t *ip = (const uint8_t *)ctx->Rip;
-    int prefix = 0, has66 = 0, rex = 0, has_rex = 0;
+    int prefix = 0, has66 = 0, hasF2 = 0, hasF3 = 0, rex = 0, has_rex = 0;
     const uint8_t *op;
     int size, rex_w, rex_r, rex_b, mlen, reg, ilen, alu;
     uint64_t m, v, imm;
@@ -174,7 +238,8 @@ static inline int mmio_emulate(PCONTEXT ctx, uint32_t off, void *dev,
     for (;;) {
         uint8_t b = ip[prefix];
         if (b == 0x66)                   { has66 = 1; prefix++; }
-        else if (b == 0xF2 || b == 0xF3) { prefix++; }
+        else if (b == 0xF2)              { hasF2 = 1; prefix++; }
+        else if (b == 0xF3)              { hasF3 = 1; prefix++; }
         else if (b >= 0x40 && b <= 0x4F) { rex = b; has_rex = 1; prefix++; }
         else break;
     }
@@ -283,7 +348,8 @@ static inline int mmio_emulate(PCONTEXT ctx, uint32_t off, void *dev,
             ctx->Rip += prefix + 2 + mlen;
             return 1;
         }
-        return 0;
+        return mmio_emulate_sse(ctx, off, dev, rd, wr, op, prefix, has66,
+                                hasF2, hasF3, rex_w, rex_r, rex_b);
 
     default:
         return 0;

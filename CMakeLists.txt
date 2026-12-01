@@ -27,6 +27,16 @@ add_compile_definitions(
 # ── Runtime Libraries ─────────────────────────────────────────
 
 # Platform: Win32/NT type vocabulary + POSIX implementation of generic
+# Windows host with the POSIX hosts' SDL2 window, input and audio
+# (fb_present_sdl.c, keyboard_sdl.c, apu_sdl2.c) instead of the D3D11 window
+# and XAudio2; the kernel and platform layers stay Win32. For runtimes whose
+# renderer is not the toolkit's D3D11 (vc3-recomp's Vulkan on Windows).
+option(XBOXRECOMP_SDL_HOST "Windows: SDL2 window/input/audio instead of D3D11/XAudio2" OFF)
+if(WIN32 AND XBOXRECOMP_SDL_HOST)
+    add_compile_definitions(XBOXRECOMP_SDL_HOST=1)
+    find_package(SDL2 REQUIRED)
+endif()
+
 # Win32 host primitives. Carries no Xbox semantics; provides the foundation
 # the kernel HLE and the graphics/audio/input layers build on.
 add_subdirectory(src/platform)

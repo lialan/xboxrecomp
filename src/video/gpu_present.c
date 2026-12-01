@@ -14,7 +14,7 @@
  * RECOMP_PRESENT_VSYNC=0 presents without waiting for the display, as the
  * SDL window does.
  */
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(XBOXRECOMP_SDL_HOST)
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11.h>

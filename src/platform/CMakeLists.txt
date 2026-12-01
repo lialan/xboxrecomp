@@ -30,13 +30,15 @@ target_include_directories(recomp_exit_hook PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # host_time: the host's monotonic clock and the timer thread's sleep
 # (host_time.h). A real library on every host, carried by platform to every
 # library of the runtime.
-add_library(host_time STATIC host_time.c thread_acct.c)   # thread_acct: RECOMP_THREAD_LOG
+add_library(host_time STATIC host_time.c thread_acct.c memory_observer.c)   # thread_acct: RECOMP_THREAD_LOG; memory_observer: write trackers
 target_include_directories(host_time PUBLIC
     ${XBOXRECOMP_SRC_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 if(WIN32)
+    # kernel_bridge.c's stall dump calls it on every host (a no-op here).
+    target_sources(host_time PRIVATE host_stacks.c)
     add_library(platform INTERFACE)
     target_link_libraries(platform INTERFACE host_time)
     target_include_directories(platform INTERFACE ${XBOXRECOMP_SRC_DIR})

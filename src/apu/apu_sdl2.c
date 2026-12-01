@@ -21,7 +21,7 @@
 #include <string.h>
 #include "apu_xaudio2.h"
 
-#if !defined(_WIN32)
+#if !defined(_WIN32) || defined(XBOXRECOMP_SDL_HOST)
 
 #include <SDL.h>
 #include <time.h>
