@@ -336,12 +336,24 @@ void xbox_FramebufferWindowPresentFrames(const void *const *frames, int n,
  * Written by the loader and the flip, read once a second by the main
  * thread; a torn read shows one stale value for a second. */
 static char s_title[128] = "Xbox Recomp";
+static int s_title_fixed;   /* the port named the window: keep its name */
+
+void xbox_FramebufferWindowSetTitleUtf8(const char *name)
+{
+    if (!name || !name[0])
+        return;
+    snprintf(s_title, sizeof s_title, "%s", name);
+    s_title_fixed = 1;
+}
 
 void xbox_FramebufferWindowSetTitle(const uint16_t *name, int max_chars)
 {
     char buf[sizeof s_title];
     size_t o = 0;
     int i;
+
+    if (s_title_fixed)
+        return;
 
     /* UTF-16 (the certificate's title) to UTF-8 for SDL. BMP only: a lone
      * surrogate becomes '?'. */

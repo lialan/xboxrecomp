@@ -66,6 +66,9 @@ int  xbox_FramebufferDumpBmp(const char *path);
 /* Title bar: "<XBE title> | FPS: n | draws: n". The name is the certificate's
  * UTF-16 title (40 chars max); the stats come from each flip. */
 void xbox_FramebufferWindowSetTitle(const uint16_t *name, int max_chars);
+/* The port's own name for the game (UTF-8); once set, the certificate's
+ * title no longer replaces it. SDL window only. */
+void xbox_FramebufferWindowSetTitleUtf8(const char *name);
 void xbox_FramebufferWindowFrameStats(uint32_t draws);
 
 #if !defined(_WIN32)
