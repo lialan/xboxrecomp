@@ -152,10 +152,18 @@ int xbox_FramebufferWindowOpen(void)
  * adds its menus there (AppKit wants them on that thread, after SDL has
  * built the menu bar). */
 static void (*s_open_hook)(void);
+static SDL_Window *s_host_win;
 
 void xbox_HostWindowOnOpen(void (*fn)(void))
 {
     s_open_hook = fn;
+}
+
+/* The window (an SDL_Window *), for the open hook's menus; NULL before it
+ * opens and after it closes. Main thread only. */
+void *xbox_HostWindowSdl(void)
+{
+    return s_host_win;
 }
 
 static uint64_t now_ms(void)
@@ -524,6 +532,7 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         return guest_main();
     }
 
+    s_host_win = win;
     if (s_open_hook)
         s_open_hook();
 
@@ -708,6 +717,7 @@ int xbox_HostWindowMain(int (*guest_main)(void))
     if (tex)
         SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
+    s_host_win = NULL;
     SDL_DestroyWindow(win);
     if (!xbox_InputAnyOpen())
         SDL_Quit();
