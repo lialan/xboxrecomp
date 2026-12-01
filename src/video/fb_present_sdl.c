@@ -337,6 +337,12 @@ void xbox_FramebufferWindowPresentFrames(const void *const *frames, int n,
  * thread; a torn read shows one stale value for a second. */
 static char s_title[128] = "Xbox Recomp";
 static int s_title_fixed;   /* the port named the window: keep its name */
+static char s_status[64];   /* shown in place of the stats while set */
+
+void xbox_FramebufferWindowSetStatus(const char *status)
+{
+    snprintf(s_status, sizeof s_status, "%s", status ? status : "");
+}
 
 void xbox_FramebufferWindowSetTitleUtf8(const char *name)
 {
@@ -703,10 +709,13 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         if (now - t_title >= 1000) {
             uint64_t f = __atomic_load_n(&s_flips, __ATOMIC_RELAXED);
             char tb[192];
-            snprintf(tb, sizeof tb, "%s | FPS: %.1f | draws: %u", s_title,
-                     t_title ? (double)(f - flips_title) * 1000.0 / (double)(now - t_title)
-                             : 0.0,
-                     (unsigned)__atomic_load_n(&s_frame_draws, __ATOMIC_RELAXED));
+            if (s_status[0])
+                snprintf(tb, sizeof tb, "%s | %s", s_title, s_status);
+            else
+                snprintf(tb, sizeof tb, "%s | FPS: %.1f | draws: %u", s_title,
+                         t_title ? (double)(f - flips_title) * 1000.0 / (double)(now - t_title)
+                                 : 0.0,
+                         (unsigned)__atomic_load_n(&s_frame_draws, __ATOMIC_RELAXED));
             SDL_SetWindowTitle(win, tb);
             t_title = now;
             flips_title = f;

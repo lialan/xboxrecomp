@@ -69,6 +69,9 @@ void xbox_FramebufferWindowSetTitle(const uint16_t *name, int max_chars);
 /* The port's own name for the game (UTF-8); once set, the certificate's
  * title no longer replaces it. SDL window only. */
 void xbox_FramebufferWindowSetTitleUtf8(const char *name);
+/* While non-empty, the title bar shows "<name> | <status>" in place of the
+ * FPS and draw counts ("" or NULL: the stats again). */
+void xbox_FramebufferWindowSetStatus(const char *status);
 void xbox_FramebufferWindowFrameStats(uint32_t draws);
 
 #if !defined(_WIN32)
