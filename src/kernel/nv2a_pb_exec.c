@@ -3695,14 +3695,21 @@ static void ffp_pack_state(Nv2aFixedState *f)
         l[3] = reg_f(b + 0x24);                                /* range */
     }
     for (st = 0; st < 4; st++) {
-        int any = 0;
+        int any = 0, normal = 0;
         for (c = 0; c < 4; c++) {
             uint32_t m = s_reg[(0x03C0 + 0x10 * st + 4 * c) / 4];
             f->texgen[st][c] = m;
             if (m == 0x8511 || m == 0x8512 || m == 0x2402)
+                any = normal = 1;
+            else if (m == 0x2400 || m == 0x2401)     /* EYE_ / OBJECT_LINEAR */
                 any = 1;
         }
-        f->texgen_on[st] = any && f->has_normal;
+        /* the linear modes need no normal: a plane dotted with the eye-space
+         * or object position (HOTD3's lamps project their light this way --
+         * without them its lamp-lit rooms were black) */
+        f->texgen_on[st] = any && (!normal || f->has_normal);
+        /* SET_TEXGEN_PLANE_S/T/R/Q: 0x840 + 0x40 a stage, 0x10 a coordinate */
+        memcpy(f->texgen_plane[st], &s_reg[(0x0840 + 0x40 * st) / 4], sizeof f->texgen_plane[st]);
         f->texmat_on[st] = s_reg[(0x0420 + 4 * st) / 4] != 0;
         memcpy(f->texmat[st], &s_reg[(0x06C0 + 0x40 * st) / 4], sizeof f->texmat[st]);
     }

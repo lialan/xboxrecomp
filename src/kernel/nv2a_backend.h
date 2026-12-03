@@ -166,6 +166,9 @@ typedef struct {
     uint32_t texgen[4][4];        /* SET_TEXGEN_S/T/R/Q per stage */
     uint32_t texgen_on[4];        /* a mode texgen implements, and a normal */
     uint32_t texmat_on[4];
+    /* SET_TEXGEN_PLANE_S/T/R/Q per stage, four floats each: the planes the
+     * EYE_LINEAR and OBJECT_LINEAR modes dot the position with. */
+    float    texgen_plane[4][16];
     /* Attribute slots, as the executor's heuristics picked them
      * (color_attr, texcoord_attr). Absent streams are constants in attr[]. */
     uint32_t color_slot, tex0_slot;
