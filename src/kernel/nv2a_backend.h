@@ -60,6 +60,12 @@ typedef struct {
     /* Guest address of the 256-entry A8R8G8B8 palette of an SZ_I8_A8R8G8B8
      * (P8) texture (SET_TEXTURE_PALETTE); 0 for every other format. */
     uint32_t palette;
+    /* SET_TEXTURE_BORDER_COLOR (A8R8G8B8) and FORMAT's BORDER_SOURCE bit: when
+     * set, an axis in address mode 4 (BORDER) reads `border` outside the
+     * image instead of the edge texel. Projected lights and shadows rely on
+     * it: clamped instead, the edge texel covers everything outside the
+     * projection. */
+    uint32_t border, border_color;
 } Nv2aTexture;
 
 typedef struct {
@@ -238,7 +244,8 @@ typedef struct {
     /* Register combiners, for batches the software rasteriser would shade
      * through them; NULL means texture * diffuse. When set, ext holds count
      * entries parallel to vertices, stage[i] the texture stage i samples
-     * (NULL: stage off or unusable) and fog_color the fog colour (ARGB).
+     * (NULL: stage off or unusable) and fog_color the fog colour as
+     * SET_FOG_COLOR gives it: R in bits 0-7, the reverse of a D3DCOLOR.
      * Stage modes are in rc->stage_program, as SHADER_STAGE_PROGRAM. */
     const Nv2aCombiner *rc;
     const Nv2aVertexEx *ext;

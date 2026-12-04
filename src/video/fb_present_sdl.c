@@ -173,32 +173,96 @@ static uint64_t now_ms(void)
     return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
 }
 
-/* An aim marker over the picture, for a gun with no pointer of its own on
- * the screen (a gamepad's): ux, uy over the 4:3 picture in the middle of
- * the window's picture, 0..1; negative, none. Set from any thread. */
-static volatile float s_aim_x = -1.0f, s_aim_y = -1.0f;
+/* Aim markers over the picture, one per player (0, 1): ux, uy over the 4:3
+ * picture in the middle of the window's picture, 0..1 (x beyond that in a
+ * wider picture's sides); uy negative, none. Set from any thread. Drawn as
+ * a red (player 1) or blue (player 2) cross, or as the image given to
+ * fb_present_set_aim_image (RGBA, centred on the point; player 2 tinted). */
+static volatile float s_aim_x[2] = { -1.0f, -1.0f }, s_aim_y[2] = { -1.0f, -1.0f };
+
+void fb_present_set_player_aim(int player, float ux, float uy)
+{
+    if (player < 0 || player > 1)
+        return;
+    s_aim_x[player] = ux;
+    s_aim_y[player] = uy;
+}
 
 void fb_present_set_aim(float ux, float uy)
 {
-    s_aim_x = ux;
-    s_aim_y = uy;
+    fb_present_set_player_aim(0, ux, uy);
 }
 
-static void draw_aim(SDL_Renderer *ren, int lw, int lh)
+static unsigned char *s_aim_rgba;          /* the image, until made a texture */
+static int s_aim_w, s_aim_h;
+static SDL_Texture *s_aim_tex;
+static volatile int s_aim_new;
+
+/* An image in place of the crosses (call before the window opens, or any
+ * time: the presenter takes it at its next frame). Copied. */
+void fb_present_set_aim_image(const unsigned char *rgba, int w, int h)
 {
-    float ux = s_aim_x, uy = s_aim_y;
+    unsigned char *copy;
+    if (!rgba || w <= 0 || h <= 0 || w > 512 || h > 512)
+        return;
+    copy = (unsigned char *)malloc((size_t)w * h * 4);
+    if (!copy)
+        return;
+    memcpy(copy, rgba, (size_t)w * h * 4);
+    s_aim_rgba = copy;
+    s_aim_w = w;
+    s_aim_h = h;
+    __atomic_store_n(&s_aim_new, 1, __ATOMIC_RELEASE);
+}
+
+static void draw_aim(SDL_Renderer *ren, int lw, int lh, int player)
+{
+    float ux = s_aim_x[player], uy = s_aim_y[player];
     int gw, x, y, r, i;
-    if (ux < 0.0f || uy < 0.0f || lw <= 0 || lh <= 0)
+    if (uy < 0.0f || lw <= 0 || lh <= 0)
         return;
     gw = lw * 3 > lh * 4 ? lh * 4 / 3 : lw;
     x = (lw - gw) / 2 + (int)(ux * gw);
     y = (int)(uy * lh);
+    if (x < 0 || x >= lw || y >= lh)
+        return;
+    if (__atomic_load_n(&s_aim_new, __ATOMIC_ACQUIRE)) {
+        SDL_Surface *sf;
+        __atomic_store_n(&s_aim_new, 0, __ATOMIC_RELAXED);
+        if (s_aim_tex)
+            SDL_DestroyTexture(s_aim_tex);
+        s_aim_tex = NULL;
+        sf = SDL_CreateRGBSurfaceWithFormatFrom(s_aim_rgba, s_aim_w, s_aim_h, 32, s_aim_w * 4,
+                                                SDL_PIXELFORMAT_RGBA32);
+        if (sf) {
+            s_aim_tex = SDL_CreateTextureFromSurface(ren, sf);
+            SDL_FreeSurface(sf);
+        }
+        if (s_aim_tex)
+            SDL_SetTextureBlendMode(s_aim_tex, SDL_BLENDMODE_BLEND);
+    }
+    if (s_aim_tex) {
+        /* at the image's own size on a 480-line picture, scaled with it */
+        SDL_Rect d;
+        d.w = s_aim_w * lh / 480;
+        d.h = s_aim_h * lh / 480;
+        d.x = x - d.w / 2;
+        d.y = y - d.h / 2;
+        if (player)
+            SDL_SetTextureColorMod(s_aim_tex, 110, 170, 255);
+        else
+            SDL_SetTextureColorMod(s_aim_tex, 255, 255, 255);
+        SDL_RenderCopy(ren, s_aim_tex, NULL, &d);
+        return;
+    }
     r = lh / 40 > 6 ? lh / 40 : 6;
-    /* a dark outline under a bright red cross, readable on any scene */
+    /* a dark outline under a bright cross, readable on any scene */
     for (i = 0; i < 2; i++) {
         int o = i == 0 ? 1 : 0;
         if (i == 0)
             SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        else if (player)
+            SDL_SetRenderDrawColor(ren, 40, 150, 255, 255);
         else
             SDL_SetRenderDrawColor(ren, 255, 40, 30, 255);
         SDL_RenderDrawLine(ren, x - r - o, y - o, x - r / 3 + o, y - o);
@@ -700,7 +764,8 @@ int xbox_HostWindowMain(int (*guest_main)(void))
                 d.y = 0;
                 SDL_RenderCopy(ren, tex, NULL, &d);
             }
-            draw_aim(ren, (int)log_w, (int)log_h);
+            draw_aim(ren, (int)log_w, (int)log_h, 0);
+            draw_aim(ren, (int)log_w, (int)log_h, 1);
             SDL_RenderPresent(ren);
             __atomic_add_fetch(&s_presents, 1, __ATOMIC_RELAXED);
         }

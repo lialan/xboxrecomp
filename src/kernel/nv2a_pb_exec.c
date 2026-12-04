@@ -2476,6 +2476,8 @@ static void backend_texture(int st, Nv2aTexture *tex)
     tex->filter = s_gpu.texs[st].filter;
     tex->cube   = s_gpu.texs[st].cube;
     tex->palette = s_gpu.texs[st].color == 0x0B ? s_gpu.texs[st].palette : 0;
+    tex->border  = s_gpu.texs[st].border;
+    tex->border_color = s_gpu.texs[st].border_color;
 }
 
 /* `textured`: the batch carried texture coordinates, so the bound texture is
